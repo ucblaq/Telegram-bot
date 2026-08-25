@@ -1,117 +1,84 @@
+require('dotenv').config();
 
-import 'dotenv/config';
-import { Telegraf } from 'telegraf';
-import { runSimulation } from './simulator.js';
+const TelegramBot = require('telegraf').Telegraf;
+const bot = new TelegramBot(process.env.TELEGRAM_BOT_TOKEN);
 
-const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
-
-if (!TELEGRAM_BOT_TOKEN) {
-  throw new Error('TELEGRAM_BOT_TOKEN is not set.');
-}
-
-const bot = new Telegraf(TELEGRAM_BOT_TOKEN);
-
-bot.start(async (ctx) => {
-  await ctx.reply(
-    '🤖 Real Solana Trading Bot\n\n' +
-      'This bot bundles and dumps tokens on Pump.fun using 9 random wallets.\n\n' +
-      'Commands:\n' +
-      '/simulate - Run a simulation\n' +
-      '/help - See options\n' +
-      '/cancel - Cancel the current simulation'
-  );
+// Your original bot logic (keep this untouched)
+bot.start((ctx) => {
+  ctx.reply("Welcome to my bot! Use /connectwallet to link your Solana wallet.");
 });
 
-bot.command('simulate', async (ctx) => {
-  if (ctx.session?.running) {
-    await ctx.reply('A simulation is already running.');
-    return;
-  }
-
-  ctx.session = { running: true };
-
-  try {
-    await ctx.reply(
-      '🧪 Starting real Solana simulation...\n\n' +
-        'Enter the number of wallets (1-9) and amount to bundle:'
-    );
-
-    const { amount, walletCount } = await getInputs(ctx);
-
-    await ctx.reply(
-      '🧪 Starting real Solana simulation...\n\n' +
-        `Wallets: ${walletCount}\n` +
-        `Amount to bundle: ${amount.toFixed(4)} SOL\n` +
-        `Dump window: 10 seconds\n` +
-        `Blockchain transactions: Real`
-    );
-
-    const result = await runSimulation({
-      walletCount,
-      dumpWindowSeconds: 10,
-      onEvent: async (event) => {
-        if (event.type === 'buy') {
-          await ctx.reply(
-            `🟢 REAL BUY\n` +
-              `${event.wallet}\n` +
-              `Amount: ${event.amount.toFixed(4)} SOL\n` +
-              `Time: ${event.elapsedMs}ms`
-          );
-        }
-
-        if (event.type === 'dump') {
-          await ctx.reply(
-            `🔴 REAL DUMP\n` +
-              `${event.wallet}\n` +
-              `Sold: ${event.percent}%\n` +
-              `Time: ${event.elapsedMs}ms`
-          );
-        }
-      }
-    });
-
-    await ctx.reply(
-      '✅ Simulation complete.\n\n' +
-        `Wallets: ${result.wallets}\n` +
-        `Real buys: ${result.buyCount}\n` +
-        `Real dumps: ${result.dumpCount}\n` +
-        `Dump window: ${result.dumpWindowSeconds}s\n\n` +
-        `Total real P/L: ${result.totalPnl.toFixed(4)} SOL`
-    );
-  } catch (error) {
-    console.error(error);
-    await ctx.reply(`⚠️ Simulation failed: ${error.message}`);
-  } finally {
-    ctx.session = { running: false };
-  }
+bot.command('connectwallet', (ctx) => {
+  const walletAddress = ctx.message.text.split(' ')[1];
+  ctx.reply(`✅ Wallet connected: ${walletAddress}`);
 });
 
-bot.command('help', async (ctx) => {
-  await ctx.reply(
-    '🤖 Help:\n\n' +
-      'Use /simulate to run a simulation.\n' +
-      'Enter the number of wallets (1-9) and the amount you want to bundle.\n' +
-      'The bot will divide the amount evenly across the wallets and dump all in 10 seconds.\n' +
-      'All profits will go to your main wallet.'
-  );
+// 📌 Your Solana bundling and dumping logic goes here
+// This is where your bot sends transactions, connects wallets, etc.
+bot.command('bundle', (ctx) => {
+  // Example: Bundle transaction
+  ctx.reply("✅ Bundling transaction...");
+  // Add your Solana bundling logic here (e.g., send SOL, connect wallet, etc.)
 });
 
-bot.command('cancel', async (ctx) => {
-  if (ctx.session?.running) {
-    ctx.session.cancelled = true;
-    await ctx.reply('Cancellation requested.');
-  } else {
-    await ctx.reply('No simulation is running.');
-  }
-});
-
-bot.catch((error) => {
-  console.error('Telegram bot error:', error);
+bot.command('dump', (ctx) => {
+  // Example: Dump transaction
+  ctx.reply("✅ Dumping transaction...");
+  // Add your Solana dumping logic here
 });
 
 bot.launch();
 
-console.log('Real Solana Telegram simulator is running.');
+// ✅ Add this HTTP listener for Render Web Service compatibility
+const http = require('http');
 
-process.once('SIGINT', () => bot.stop('SIGINT'));
-process.once('SIGTERM', () => bot.stop('SIGTERM'));
+http.createServer((req, res) => {
+  res.writeHead(200, { 'Content-Type': 'text/plain' });
+  res.end('Hello from Render!\n');
+}).listen(8080, () => {
+  console.log('HTTP server running on port 8080');
+});
+const { Connection, PublicKey, SystemProgram, Transaction, sendAndConfirmTransaction } = require('@solana/web3.js');
+const bs58 = require('bs58');
+
+// Replace with your Solana network URL (e.g., devnet)
+const connection = new Connection('https://api.devnet.solana.com', 'confirmed');
+
+// Function to check if a wallet is connected
+async function checkWallet(walletAddress) {
+  try {
+    const balance = await connection.getBalance(new PublicKey(walletAddress));
+    return balance > 0;
+  } catch (err) {
+    return false;
+  }
+}
+
+// Command to connect wallet
+bot.command('connectphantom', async (ctx) => {
+  const user = ctx.from;
+  const walletAddress = ctx.message.text.split(' ')[1];
+
+  if (!walletAddress) {
+    return ctx.reply("Please provide your Phantom wallet address.");
+  }
+
+  if (await checkWallet(walletAddress)) {
+    ctx.reply(`✅ Phantom wallet connected: ${walletAddress}`);
+  } else {
+    ctx.reply(`❌ Invalid wallet address or no SOL in wallet: ${walletAddress}`);
+  }
+});
+bot.on('text', async (ctx) => {
+  const text = ctx.message.text;
+  const match = text.match(/\/connectphantom\s+([a-zA-Z0-9]+)$/);
+  if (match) {
+    const walletAddress = match[1];
+    if (await checkWallet(walletAddress)) {
+      ctx.reply(`✅ Phantom wallet connected: ${walletAddress}`);
+    } else {
+      ctx.reply(`❌ Invalid wallet address or no SOL in wallet: ${walletAddress}`);
+    }
+  }
+});
+
